@@ -46,10 +46,28 @@ images to download.
 - **Feedback on every set:** log the reps and how hard it felt (easy, 1–2
   left, nothing left). Andy says whether it was in the muscle-building zone,
   too easy, or too much, and compares it with the same set last time.
-- **Progression:** when every set reaches the top of the range Andy offers to
+- **Targets that rise:** each set gets its own target, built from the same
+  set last session: one more rep if it felt hard, two if it felt easy, the
+  same again if you went to failure (holds go up 5 seconds). Targets stop at
+  the top of the range.
+- **More sets:** when every set reaches the top of the range, the next
+  session adds a set (up to two extra).
+- **Harder versions:** when every set reaches the top of the range Andy offers to
   move you up a ladder (incline → push-up → feet-elevated, support hold →
   dips, towel rows → table rows, squat → Bulgarian split squat); when every
   set falls short he offers the easier version.
+
+## Plate scan
+
+Point the camera at your food and say what is on it, the way you would say
+it: "banku and okro and meat", "2 eggs, half kenkey with fish". Andy splits
+it into parts, looks each up in a built-in table of about 100 Ghanaian and
+everyday foods (`lib/food_db.dart`), and shows the calories per typical
+portion with a stepper to scale each part to your plate. When you log it he
+remembers the plate: next time, point the camera at the same meal and he
+fills in what it is and your usual portions. The figures are estimates;
+oil and portion size change them a lot, which is why every part can be
+scaled.
 
 ## Steps
 
@@ -64,7 +82,14 @@ permission; iPhone asks for Motion & Fitness).
 ## Memory lens
 
 Point Andy at a book, your TV, a gift, anything, and save a note about it.
-Point at it again later and the memory pops up. Open it from the focus icon
+Point at it again later and the memory pops up.
+
+Two modes, switched at the top of the camera: **Snap** checks when you tap,
+**Live** keeps looking while you point and brings a memory up on its own
+(the shutter then saves something new). The same switch works for the plate
+scanner.
+
+Open it from the focus icon
 on the **Today** tab.
 
 Only a name is required. A note is optional, and you can set an **alarm**

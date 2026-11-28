@@ -14,8 +14,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
+    <!-- appCategory tells launchers this is a productivity app, so phones
+         that sort apps into folders do not file it under Games. -->
     <application
         android:label="Andy"
+        android:appCategory="productivity"
+        android:isGame="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

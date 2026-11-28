@@ -156,7 +156,8 @@ class TodayWorkoutCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: _MiniExercise(
-                        exercise: exercises[s.variants[slot]]!, sets: sets),
+                        exercise: exercises[s.variants[slot]]!,
+                        plan: s.prescriptionFor(slot, sets)),
                   ),
               ],
             ),
@@ -201,9 +202,9 @@ class TodayWorkoutCard extends StatelessWidget {
 }
 
 class _MiniExercise extends StatelessWidget {
-  const _MiniExercise({required this.exercise, required this.sets});
+  const _MiniExercise({required this.exercise, required this.plan});
   final Exercise exercise;
-  final int sets;
+  final Prescription plan;
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +235,7 @@ class _MiniExercise extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: t.textTheme.labelSmall),
-            Text('$sets × ${exercise.range}',
+            Text('${plan.sets} × ${plan.targets.first}${exercise.seconds ? ' s' : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: t.textTheme.labelSmall
@@ -583,7 +584,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   AppState get _s => AndyScope.of(context);
   String get _slot => widget.routine.blocks[_block].$1;
-  int get _sets => widget.routine.blocks[_block].$2;
+  int get _baseSets => widget.routine.blocks[_block].$2;
+  int get _sets => _s.setsFor(_slot, _baseSets);
+  Prescription get _plan => _s.prescriptionFor(_slot, _baseSets);
+
+  int _targetFor(int setIndex) {
+    final t = _plan.targets;
+    return t[setIndex.clamp(0, t.length - 1)];
+  }
   Exercise get _exercise => exercises[_s.variants[_slot]]!;
 
   @override
@@ -592,26 +600,21 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     if (_amount == 0) _amount = _suggestedAmount();
   }
 
-  /// Start from what you did last time on this set, or the bottom of the
-  /// range.
-  int _suggestedAmount() {
-    final e = _exercise;
-    final done = _s.setsToday(e.id);
-    final last = _s.lastSession(e.id);
-    if (done.isNotEmpty) return done.last.amount;
-    if (last.isNotEmpty) return last.first.amount;
-    return e.lo;
-  }
+  /// Start each set at its target.
+  int _suggestedAmount() => _targetFor(_s.setsToday(_exercise.id).length);
 
   void _log() {
     final e = _exercise;
     final done = _s.setsToday(e.id).length;
     final last = _s.lastSession(e.id);
     final previous = done < last.length ? last[done].amount : null;
+    final target = _targetFor(done);
     _s.logSet(e.id, _amount, _effort);
     setState(() {
-      _verdict = judgeSet(e, _amount, _effort, previous: previous);
+      _verdict =
+          judgeSet(e, _amount, _effort, previous: previous, target: target);
       _holdStart = null;
+      _amount = _targetFor(done + 1);
     });
     if (done + 1 < _sets) _startRest();
   }
@@ -744,18 +747,18 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         Text(e.steps.first,
             style: t.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
         const SizedBox(height: 14),
-        Row(
+        Wrap(
           children: [
             for (var i = 0; i < _sets; i++)
               Padding(
-                padding: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.only(right: 8, bottom: 6),
                 child: Chip(
                   backgroundColor: i < done.length
                       ? AndyColors.self.withValues(alpha: 0.18)
                       : null,
                   label: Text(i < done.length
                       ? '${done[i].amount} ✓'
-                      : 'Set ${i + 1}'),
+                      : 'Set ${i + 1}: ${_targetFor(i)}'),
                 ),
               ),
           ],
@@ -795,8 +798,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           )
         else if (!finished) ...[
           const SizedBox(height: 10),
-          Text('Set $setNo of $_sets · target ${e.range}',
+          Text('Set $setNo of $_sets · target ${_targetFor(done.length)} ${e.seconds ? 's' : e.unit}',
               style: t.textTheme.titleMedium),
+          Text('Range ${e.range}. Andy raises the target a little each session.',
+              style: t.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
           const SizedBox(height: 10),
           _AmountPicker(
             value: _amount,
@@ -873,13 +878,27 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final cs = t.colorScheme;
     final minutes = DateTime.now().difference(_started).inMinutes;
     var sets = 0, reps = 0;
-    final items = <(Exercise, Advice)>[];
-    for (final (slot, _) in widget.routine.blocks) {
+    final items = <(Exercise, Advice, String?)>[];
+    for (final (slot, base) in widget.routine.blocks) {
       final e = exercises[_s.variants[slot]]!;
       final today = _s.setsToday(e.id);
       sets += today.length;
       if (!e.seconds) reps += today.fold(0, (a, l) => a + l.amount);
-      items.add((e, recommend(e, today, _s.lastSession(e.id))));
+      // What the next session will ask for, including an extra set when
+      // every set reached the top of the range.
+      var nextSets = _s.setsFor(slot, base);
+      final topped = today.length >= nextSets &&
+          today.every((l) => l.amount >= e.hi);
+      if (topped && (nextSets - base) < AppState.maxExtraSets) nextSets++;
+      final next = today.isEmpty ? null : prescribe(e, nextSets, today);
+      items.add((
+        e,
+        recommend(e, today, _s.lastSession(e.id)),
+        next == null
+            ? null
+            : 'Next time: ${next.summary}${e.seconds ? ' s' : ''}'
+                '${topped && nextSets > _s.setsFor(slot, base) ? ' (one set added)' : ''}',
+      ));
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -891,7 +910,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         Text('$sets sets · $reps reps · $minutes min',
             style: t.textTheme.titleMedium?.copyWith(color: cs.onSurfaceVariant)),
         const SectionTitle('Andy\'s notes for next time'),
-        for (final (e, advice) in items)
+        for (final (e, advice, nextTime) in items)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Panel(
@@ -914,6 +933,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                     ? cs.onSurface
                                     : null,
                                 height: 1.35)),
+                        if (nextTime != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(nextTime,
+                                style: t.textTheme.labelLarge
+                                    ?.copyWith(color: AndyColors.brand)),
+                          ),
                         if (advice.switchTo != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),

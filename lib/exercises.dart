@@ -418,9 +418,61 @@ class Verdict {
   final String detail;
 }
 
-/// Andy's take on one set. [previous] is the same set number last session.
-Verdict judgeSet(Exercise e, int amount, Effort effort, {int? previous}) {
+/// The plan for one exercise in one session: a target for each set.
+class Prescription {
+  const Prescription(this.targets);
+  final List<int> targets;
+  int get sets => targets.length;
+
+  /// "3 × 12" or "3 × 13, 13, 12"
+  String get summary => targets.toSet().length == 1
+      ? '$sets × ${targets.first}'
+      : '$sets × ${targets.join(', ')}';
+}
+
+/// How much to add each session: one rep, or five seconds on a hold.
+int stepFor(Exercise e) => e.seconds ? 5 : 1;
+
+/// Targets for the next session, built from the last one, set by set:
+/// - a set that felt hard (1–2 left) goes up by one step;
+/// - a set that felt easy goes up by two steps;
+/// - a set taken to failure stays the same until it is owned;
+/// - nothing goes past the top of the range, where the next move is an
+///   extra set or a harder exercise.
+Prescription prescribe(Exercise e, int sets, List<SetLog> last) {
+  final step = stepFor(e);
+  final out = <int>[];
+  for (var i = 0; i < sets; i++) {
+    if (last.isEmpty) {
+      out.add(e.lo);
+      continue;
+    }
+    // A new extra set starts a little under the last set done.
+    final prev = i < last.length ? last[i] : last.last;
+    final extra = i >= last.length;
+    var t = switch (prev.effort) {
+      Effort.max => prev.amount,
+      Effort.hard => prev.amount + step,
+      Effort.easy => prev.amount + 2 * step,
+    };
+    if (extra) t = prev.amount - step;
+    // Below the range, build up from where you are; never jump to the floor.
+    t = t.clamp(prev.amount < e.lo ? 1 : e.lo, e.hi);
+    out.add(t);
+  }
+  return Prescription(out);
+}
+
+/// Andy's take on one set. [previous] is the same set number last session,
+/// [target] what was prescribed for it.
+Verdict judgeSet(Exercise e, int amount, Effort effort,
+    {int? previous, int? target}) {
   final u = e.unitShort;
+  final aim = target == null
+      ? ''
+      : amount >= target
+          ? ' Target of $target hit.'
+          : ' Target was $target: ${target - amount} short.';
   final vs = previous == null
       ? ''
       : amount > previous
@@ -428,6 +480,10 @@ Verdict judgeSet(Exercise e, int amount, Effort effort, {int? previous}) {
           : amount == previous
               ? ' Same as last time.'
               : '';
+  return _judge(e, amount, effort, u, '$aim$vs');
+}
+
+Verdict _judge(Exercise e, int amount, Effort effort, String u, String vs) {
   if (amount > e.hi) {
     final up = exercises[e.harder];
     return Verdict(

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'alarms.dart';
 import 'exercises.dart';
+import 'food_db.dart';
 import 'memories.dart';
 import 'models.dart';
 
@@ -23,6 +24,7 @@ class AppState extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   String themeName = 'ember'; // id of an AndyPalette
   bool blackDark = false; // true black instead of charcoal in dark mode
+  bool lensLive = false; // the lens checks continuously instead of on tap
   bool remindersOn = true;
   Set<String> remindersOff = {}; // categories switched off
 
@@ -35,6 +37,7 @@ class AppState extends ChangeNotifier {
   List<Habit> habits = [];
   List<Proof> proofs = [];
   List<Memory> memories = []; // newest first
+  List<Plate> plates = []; // remembered meals, newest first
   List<WakeAlarm> alarms = [];
   List<String> savedWords = []; // dictionary bookmarks, oldest first
 
@@ -55,6 +58,7 @@ class AppState extends ChangeNotifier {
   List<SetLog> setLogs = [];
   String lastRoutine = ''; // id of the last routine finished
   String lastTrainDay = '';
+  Map<String, int> extraSets = {}; // slot -> sets added by progress
 
   // Steps: daily totals, and the phone's raw counter when last read.
   Map<String, int> steps = {};
@@ -79,6 +83,7 @@ class AppState extends ChangeNotifier {
         themeMode = ThemeMode.values[j['themeMode'] ?? 0];
         themeName = j['themeName'] ?? 'ember';
         blackDark = j['blackDark'] ?? false;
+        lensLive = j['lensLive'] ?? false;
         remindersOn = j['remindersOn'] ?? true;
         remindersOff = Set<String>.from(j['remindersOff'] ?? []);
         List<T> list<T>(String k, T Function(Map<String, dynamic>) f) =>
@@ -91,6 +96,7 @@ class AppState extends ChangeNotifier {
         habits = list('habits', Habit.fromJson);
         proofs = list('proofs', Proof.fromJson);
         memories = list('memories', Memory.fromJson);
+        plates = list('plates', Plate.fromJson);
         alarms = list('alarms', WakeAlarm.fromJson);
         savedWords = List<String>.from(j['savedWords'] ?? []);
         puzzleDay = j['puzzleDay'] ?? '';
@@ -110,6 +116,7 @@ class AppState extends ChangeNotifier {
         setLogs = list('setLogs', SetLog.fromJson);
         lastRoutine = j['lastRoutine'] ?? '';
         lastTrainDay = j['lastTrainDay'] ?? '';
+        extraSets = Map<String, int>.from(j['extraSets'] ?? {});
         steps = Map<String, int>.from(j['steps'] ?? {});
         stepRaw = j['stepRaw'] ?? -1;
         stepGoal = j['stepGoal'] ?? 8000;
@@ -138,6 +145,7 @@ class AppState extends ChangeNotifier {
         'themeMode': themeMode.index,
         'themeName': themeName,
         'blackDark': blackDark,
+        'lensLive': lensLive,
         'remindersOn': remindersOn,
         'remindersOff': remindersOff.toList(),
         'foods': foods.map((e) => e.toJson()).toList(),
@@ -146,6 +154,7 @@ class AppState extends ChangeNotifier {
         'habits': habits.map((e) => e.toJson()).toList(),
         'proofs': proofs.map((e) => e.toJson()).toList(),
         'memories': memories.map((e) => e.toJson()).toList(),
+        'plates': plates.map((e) => e.toJson()).toList(),
         'alarms': alarms.map((e) => e.toJson()).toList(),
         'savedWords': savedWords,
         'puzzleDay': puzzleDay,
@@ -162,6 +171,7 @@ class AppState extends ChangeNotifier {
         'setLogs': setLogs.map((e) => e.toJson()).toList(),
         'lastRoutine': lastRoutine,
         'lastTrainDay': lastTrainDay,
+        'extraSets': extraSets,
         'steps': steps,
         'stepRaw': stepRaw,
         'stepGoal': stepGoal,
@@ -185,6 +195,11 @@ class AppState extends ChangeNotifier {
     themeMode = mode ?? themeMode;
     themeName = theme ?? themeName;
     blackDark = black ?? blackDark;
+    _changed();
+  }
+
+  void setLensLive(bool on) {
+    lensLive = on;
     _changed();
   }
 
@@ -350,7 +365,22 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// Most extra sets progress can add to an exercise.
+  static const maxExtraSets = 2;
+
+  /// Sets for [slot] in a routine that lists [base] of them.
+  int setsFor(String slot, int base) => base + (extraSets[slot] ?? 0);
+
+  /// Targets for the next session of [slot].
+  Prescription prescriptionFor(String slot, int base) {
+    final id = variants[slot]!;
+    final e = exercises[id]!;
+    // Based on the last earlier session, so it holds steady mid-workout.
+    return prescribe(e, setsFor(slot, base), lastSession(id));
+  }
+
   void setVariant(String slot, String exerciseId) {
+    if (variants[slot] != exerciseId) extraSets.remove(slot);
     variants[slot] = exerciseId;
     _changed();
   }
@@ -361,6 +391,7 @@ class AppState extends ChangeNotifier {
     for (final e in slotLadders.entries) {
       if (e.value.contains(exerciseId) &&
           e.value.contains(variants[e.key])) {
+        if (variants[e.key] != exerciseId) extraSets.remove(e.key);
         variants[e.key] = exerciseId;
       }
     }
@@ -410,8 +441,18 @@ class AppState extends ChangeNotifier {
     return best;
   }
 
-  /// Records a finished workout as a Bodyweight session for the Move stats.
+  /// Records a finished workout as a Bodyweight session for the Move stats,
+  /// and adds a set to any exercise where every set reached the top of its
+  /// range (switching to a harder version resets that).
   void finishWorkout(String routineId, int minutes) {
+    for (final (slot, base) in routineById(routineId).blocks) {
+      final e = exercises[variants[slot]]!;
+      final done = setsToday(e.id);
+      final full = done.length >= setsFor(slot, base);
+      if (full && done.every((l) => l.amount >= e.hi)) {
+        extraSets[slot] = ((extraSets[slot] ?? 0) + 1).clamp(0, maxExtraSets);
+      }
+    }
     lastRoutine = routineId;
     lastTrainDay = _today;
     workouts.add(Workout(
@@ -602,6 +643,50 @@ class AppState extends ChangeNotifier {
     for (final a in alarms) {
       if (a.id == id && !a.daily) a.enabled = false;
     }
+    _changed();
+  }
+
+  // ---- plates ------------------------------------------------------------
+
+  /// Logs a plate as one food entry and, if [remember], saves or updates
+  /// what Andy knows about it for next time.
+  void logPlate({
+    required List<PlatePart> parts,
+    required String meal,
+    Plate? known,
+    Signature? seen,
+    String? photo,
+    bool remember = true,
+  }) {
+    final total = parts.fold(0, (a, p) => a + p.total);
+    addFood(plateTitle(parts), total, meal);
+    if (!remember) return;
+    if (known != null) {
+      known.parts = [for (final p in parts) p.copy()];
+      known.logged++;
+      if (seen != null && known.signatures.length < maxSignaturesPerMemory) {
+        known.signatures.add(seen);
+      }
+      plates
+        ..remove(known)
+        ..insert(0, known);
+    } else if (seen != null) {
+      plates.insert(
+          0,
+          Plate(
+            id: newId(),
+            parts: [for (final p in parts) p.copy()],
+            photo: photo ?? '',
+            signatures: [seen],
+            created: DateTime.now(),
+          ));
+      if (plates.length > 60) plates.removeLast();
+    }
+    _changed();
+  }
+
+  void removePlate(String id) {
+    plates.removeWhere((p) => p.id == id);
     _changed();
   }
 

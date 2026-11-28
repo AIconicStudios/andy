@@ -197,4 +197,54 @@ void main() {
       expect(plan.any((r) => r.id == 99), true);
     });
   });
+
+  group('progression', () {
+    final pushup = exercises['pushup']!; // 8-20
+    test('first time starts at the bottom of the range', () {
+      expect(prescribe(pushup, 3, []).targets, [8, 8, 8]);
+    });
+    test('hard sets go up one, easy sets two, failed sets hold', () {
+      final last = [
+        log('pushup', 'x', 12, Effort.hard),
+        log('pushup', 'x', 10, Effort.easy),
+        log('pushup', 'x', 9, Effort.max),
+      ];
+      expect(prescribe(pushup, 3, last).targets, [13, 12, 9]);
+    });
+    test('targets stop at the top of the range', () {
+      final last = [log('pushup', 'x', 20), log('pushup', 'x', 19)];
+      expect(prescribe(pushup, 2, last).targets, [20, 20]);
+    });
+    test('below the range builds up from where you are', () {
+      final last = [log('pushup', 'x', 4)];
+      expect(prescribe(pushup, 1, last).targets, [5]);
+    });
+    test('holds go up five seconds; an added set starts a step lower', () {
+      final plank = exercises['plank']!;
+      final last = [log('plank', 'x', 40), log('plank', 'x', 35)];
+      expect(prescribe(plank, 3, last).targets, [45, 40, 30]);
+      expect(prescribe(plank, 3, last).summary, '3 × 45, 40, 30');
+    });
+
+    test('a set is added when every set tops the range; switching resets it',
+        () async {
+      final s = AppState();
+      await s.load();
+      expect(s.setsFor('plank', 2), 2);
+      s.logSet('plank', 60, Effort.hard);
+      s.logSet('plank', 62, Effort.hard);
+      s.finishWorkout('a', 30); // routine a has plank x2
+      expect(s.setsFor('plank', 2), 3);
+      s.extraSets['push'] = 2;
+      s.useInPlan('elevated_pushup');
+      expect(s.setsFor('push', 3), 3);
+    });
+
+    test('feedback says whether the target was hit', () {
+      expect(judgeSet(pushup, 13, Effort.hard, target: 13).detail,
+          contains('Target of 13 hit'));
+      expect(judgeSet(pushup, 11, Effort.hard, target: 13).detail,
+          contains('2 short'));
+    });
+  });
 }

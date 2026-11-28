@@ -1,7 +1,7 @@
-import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../camera_view.dart';
 import '../lens_engine.dart';
 import '../memories.dart';
 import '../models.dart';
@@ -11,6 +11,9 @@ import '../widgets.dart';
 
 /// Point Andy at a thing. If he has seen it before, the memory pops up;
 /// if not, he offers to remember it.
+///
+/// Snap mode checks when you tap. Live mode keeps looking while you point
+/// and brings a memory up by itself; the shutter still saves new things.
 class LensScreen extends StatefulWidget {
   const LensScreen({super.key});
 
@@ -18,118 +21,135 @@ class LensScreen extends StatefulWidget {
   State<LensScreen> createState() => _LensScreenState();
 }
 
-class _LensScreenState extends State<LensScreen> with WidgetsBindingObserver {
-  CameraController? _camera;
-  String? _problem;
-  bool _busy = false;
+class _LensScreenState extends State<LensScreen> {
+  final _camera = LensCamera();
+  late final _live = LiveLoop(_liveScan, () => mounted && _liveOn);
+  bool _sheetOpen = false;
+
+  // Live mode: what Andy half-recognises, and what he last showed.
+  MemoryMatch? _hint;
+  Sighting? _hintSighting;
+  String? _lastShown;
+  DateTime _lastShownAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get _liveOn => AndyScope.of(context).lensLive;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _start();
+    _camera.addListener(_onCamera);
+    _camera.start();
+  }
+
+  void _onCamera() {
+    if (!mounted) return;
+    setState(() {});
+    if (_camera.ready && _liveOn) _live.start();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _camera?.dispose();
+    _live.stop();
+    _camera.removeListener(_onCamera);
+    _camera.dispose();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // The camera must be released when the app is backgrounded.
-    if (state == AppLifecycleState.inactive) {
-      _camera?.dispose();
-      _camera = null;
-    } else if (state == AppLifecycleState.resumed && _camera == null) {
-      _start();
+  void _setLive(bool on) {
+    AndyScope.of(context).setLensLive(on);
+    setState(() => _hint = null);
+    on ? _live.start() : _live.stop();
+  }
+
+  Future<void> _liveScan() async {
+    if (_sheetOpen || !_camera.ready) return;
+    final sighting = await _camera.look();
+    if (sighting == null || !mounted || _sheetOpen || !_liveOn) return;
+    final s = AndyScope.of(context);
+    final found = recognise(s.memories, sighting.signature);
+    if (isClearWinner(found)) {
+      final m = found.first.memory;
+      // Do not pop the same memory up again while it is still in view.
+      final recent = m.id == _lastShown &&
+          DateTime.now().difference(_lastShownAt).inSeconds < 20;
+      if (recent) return;
+      setState(() => _hint = null);
+      _lastShown = m.id;
+      await _showMatch(m, sighting);
+      _lastShownAt = DateTime.now();
+    } else {
+      setState(() {
+        _hint = found.isEmpty ? null : found.first;
+        _hintSighting = found.isEmpty ? null : sighting;
+      });
     }
   }
 
-  Future<void> _start() async {
-    if (kIsWeb) {
-      setState(() => _problem =
-          'The memory lens needs the phone app. It is not available in this preview.');
+  Future<T?> _sheet<T>(Widget child) async {
+    _sheetOpen = true;
+    try {
+      return await showAndySheet<T>(context, child);
+    } finally {
+      _sheetOpen = false;
+    }
+  }
+
+  Future<void> _showMatch(Memory m, Sighting sighting) async {
+    final s = AndyScope.of(context);
+    final right = await _sheet<bool>(_RecallSheet(memory: m, fromLens: true));
+    if (!mounted) return;
+    if (right == false) {
+      await _sheet(_SaveSheet(sighting: sighting));
+    } else if (right == true) {
+      // Each confirmed sighting teaches Andy another angle or distance.
+      s.reinforceMemory(m.id, sighting.signature);
+    }
+  }
+
+  Future<void> _handle(Sighting sighting) async {
+    final s = AndyScope.of(context);
+    final found = recognise(s.memories, sighting.signature);
+    if (found.isEmpty) {
+      await _sheet(_SaveSheet(sighting: sighting));
+    } else if (isClearWinner(found)) {
+      await _showMatch(found.first.memory, sighting);
+    } else {
+      // Not sure enough to announce it: offer the lookalikes instead.
+      final pick = await _sheet<Object>(
+          _MaybeSheet(found: found, sighting: sighting));
+      if (!mounted) return;
+      if (pick is Memory) {
+        s.reinforceMemory(pick.id, sighting.signature);
+        await _sheet(_RecallSheet(memory: pick));
+      } else if (pick == false) {
+        await _sheet(_SaveSheet(sighting: sighting));
+      }
+    }
+  }
+
+  Future<void> _snap() async {
+    // In live mode a scan may be running: wait for the camera to be free.
+    for (var i = 0; i < 20 && _camera.busy; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    _sheetOpen = true; // keep live mode from jumping in
+    final sighting = await _camera.look();
+    _sheetOpen = false;
+    if (!mounted) return;
+    if (sighting == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('I could not get a clear look. Try again.')));
       return;
     }
-    try {
-      await lens.init();
-      final cameras = await availableCameras();
-      if (cameras.isEmpty) throw CameraException('none', 'No camera found');
-      final back = cameras.firstWhere(
-          (c) => c.lensDirection == CameraLensDirection.back,
-          orElse: () => cameras.first);
-      final c = CameraController(back, ResolutionPreset.high,
-          enableAudio: false);
-      await c.initialize();
-      if (!mounted) {
-        await c.dispose();
-        return;
-      }
-      setState(() {
-        _camera = c;
-        _problem = null;
-      });
-    } on CameraException catch (e) {
-      if (!mounted) return;
-      setState(() => _problem = e.code.contains('ccessDenied')
-          ? 'Andy needs camera permission to see things. Allow it in your phone settings.'
-          : 'Could not open the camera. ${e.description ?? ''}');
-    } catch (e) {
-      if (mounted) setState(() => _problem = 'Could not open the camera.');
-    }
-  }
-
-  Future<void> _look() async {
-    final c = _camera;
-    if (c == null || _busy) return;
-    setState(() => _busy = true);
-    try {
-      final shot = await c.takePicture();
-      final sighting = await lens.look(shot.path);
-      if (!mounted) return;
-      final s = AndyScope.of(context);
-      final found = recognise(s.memories, sighting.signature);
-      if (found.isEmpty) {
-        await showAndySheet(context, _SaveSheet(sighting: sighting));
-      } else if (isClearWinner(found)) {
-        final right = await showAndySheet<bool>(
-            context, _RecallSheet(memory: found.first.memory, fromLens: true));
-        if (!mounted) return;
-        if (right == false) {
-          await showAndySheet(context, _SaveSheet(sighting: sighting));
-        } else if (right == true) {
-          // Each confirmed sighting teaches Andy another angle or distance.
-          s.reinforceMemory(found.first.memory.id, sighting.signature);
-        }
-      } else {
-        // Not sure enough to announce it: offer the lookalikes instead.
-        final pick = await showAndySheet<Object>(
-            context, _MaybeSheet(found: found, sighting: sighting));
-        if (!mounted) return;
-        if (pick is Memory) {
-          s.reinforceMemory(pick.id, sighting.signature);
-          await showAndySheet(context, _RecallSheet(memory: pick));
-        } else if (pick == false) {
-          await showAndySheet(context, _SaveSheet(sighting: sighting));
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('I could not get a clear look. Try again.')));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    setState(() => _hint = null);
+    await _handle(sighting);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = AndyScope.of(context);
-    final c = _camera;
+    final live = s.lensLive;
+    final hint = _hint;
     return Theme(
       data: andyTheme(Brightness.dark),
       child: Scaffold(
@@ -137,37 +157,7 @@ class _LensScreenState extends State<LensScreen> with WidgetsBindingObserver {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            if (c != null && c.value.isInitialized)
-              FittedBox(
-                fit: BoxFit.cover,
-                clipBehavior: Clip.hardEdge,
-                child: SizedBox(
-                  width: c.value.previewSize!.height,
-                  height: c.value.previewSize!.width,
-                  child: CameraPreview(c),
-                ),
-              )
-            else
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: _problem == null
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.videocam_off_rounded,
-                                color: Colors.white54, size: 48),
-                            const SizedBox(height: 16),
-                            Text(_problem!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    color: Colors.white, fontSize: 16)),
-                          ],
-                        ),
-                ),
-              ),
-            // Top bar
+            CameraBackdrop(camera: _camera),
             SafeArea(
               child: Align(
                 alignment: Alignment.topCenter,
@@ -184,77 +174,73 @@ class _LensScreenState extends State<LensScreen> with WidgetsBindingObserver {
                         icon: const Icon(Icons.close_rounded),
                       ),
                       const Spacer(),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
+                      LensModeToggle(live: live, onChanged: _setLive),
+                      const Spacer(),
+                      IconButton.filled(
+                        tooltip: '${s.memories.length} saved memories',
+                        style: IconButton.styleFrom(
                             backgroundColor: Colors.black54,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(0, 44)),
+                            foregroundColor: Colors.white),
                         onPressed: () => Navigator.push(
                             context,
                             MaterialPageRoute(
                                 builder: (_) => const MemoriesScreen())),
-                        icon: const Icon(Icons.auto_stories_rounded, size: 18),
-                        label: Text('${s.memories.length} saved'),
+                        icon: Badge(
+                          label: Text('${s.memories.length}'),
+                          isLabelVisible: s.memories.isNotEmpty,
+                          child: const Icon(Icons.auto_stories_rounded),
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-            // Shutter
-            if (c != null)
+            if (_camera.ready)
               SafeArea(
                 child: Align(
                   alignment: Alignment.bottomCenter,
                   child: Padding(
-                    padding: const EdgeInsets.only(bottom: 28),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                              color: Colors.black54,
-                              borderRadius: BorderRadius.circular(20)),
-                          child: Text(
-                            _busy
-                                ? 'Looking…'
-                                : 'Centre one thing, near or far, then tap',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Semantics(
-                          button: true,
-                          label: 'Look at this',
-                          child: GestureDetector(
-                            onTap: _look,
-                            child: Container(
-                              width: 84,
-                              height: 84,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border:
-                                    Border.all(color: Colors.white, width: 4),
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: AndyColors.gradient.sublist(0, 2),
-                                ),
-                              ),
-                              child: _busy
-                                  ? const Padding(
-                                      padding: EdgeInsets.all(24),
-                                      child: CircularProgressIndicator(
-                                          color: Colors.white, strokeWidth: 3),
-                                    )
-                                  : const Icon(Icons.visibility_rounded,
-                                      color: Colors.white, size: 36),
+                        if (live && hint != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: ActionChip(
+                              backgroundColor: Colors.black87,
+                              side: BorderSide.none,
+                              avatar: const Icon(Icons.help_outline_rounded,
+                                  color: Colors.white, size: 18),
+                              label: Text(
+                                  'Could be: ${hint.memory.title} · tap',
+                                  style: const TextStyle(color: Colors.white)),
+                              onPressed: () {
+                                final sg = _hintSighting;
+                                setState(() => _hint = null);
+                                if (sg != null) _handle(sg);
+                              },
                             ),
                           ),
+                        CameraCaption(
+                          live
+                              ? (s.memories.isEmpty
+                                  ? 'Live: nothing saved yet. Tap to save a thing'
+                                  : 'Live: point at something you saved')
+                              : _camera.busy
+                                  ? 'Looking…'
+                                  : 'Centre one thing, near or far, then tap',
+                          live: live,
+                        ),
+                        const SizedBox(height: 18),
+                        ShutterButton(
+                          busy: !live && _camera.busy,
+                          onTap: _snap,
+                          icon: live
+                              ? Icons.add_a_photo_rounded
+                              : Icons.visibility_rounded,
+                          label: live ? 'Snap to save something new' : 'Look at this',
                         ),
                       ],
                     ),

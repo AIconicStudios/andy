@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'food_scan.dart';
 
 class FoodScreen extends StatelessWidget {
   const FoodScreen({super.key});
@@ -34,6 +35,49 @@ class FoodScreen extends StatelessWidget {
           Text('Fuel, not punishment.',
               style:
                   t.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+          const SizedBox(height: 16),
+          Panel(
+            padding: EdgeInsets.zero,
+            child: InkWell(
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const FoodScanScreen())),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AndyColors.fuel.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.document_scanner_rounded,
+                          color: AndyColors.fuel),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Scan a plate', style: t.textTheme.titleMedium),
+                          Text(
+                            s.plates.isEmpty
+                                ? 'Say what is on it, snap, get the calories. Next time Andy knows it on sight.'
+                                : '${s.plates.length} ${s.plates.length == 1 ? 'plate' : 'plates'} remembered. Point and log.',
+                            style: t.textTheme.bodySmall?.copyWith(
+                                color: cs.onSurfaceVariant, height: 1.3),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded,
+                        color: cs.onSurfaceVariant),
+                  ],
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: 16),
           Panel(
             child: Row(
