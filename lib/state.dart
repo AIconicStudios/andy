@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'alarms.dart';
+import 'badges.dart';
 import 'exercises.dart';
 import 'food_db.dart';
 import 'memories.dart';
@@ -60,6 +61,24 @@ class AppState extends ChangeNotifier {
   String lastTrainDay = '';
   Map<String, int> extraSets = {}; // slot -> sets added by progress
 
+  // Body: used for the calorie goal calculator and the weight log.
+  String sex = ''; // 'm', 'f' or '' if not given
+  int age = 0;
+  int heightCm = 0;
+  int activity = 1; // index into activityLevels
+  int goalType = 0; // -1 lose, 0 keep, 1 gain
+  double? targetWeight;
+  Map<String, double> weights = {}; // dateKey -> kg
+
+  // History and milestones.
+  Map<String, int> scoreHistory = {}; // dateKey -> life score that day
+  int alarmsBeaten = 0;
+  int levelUps = 0;
+  Set<String> unlockedBadges = {};
+
+  /// Badges unlocked since the app last showed them.
+  final newBadges = ValueNotifier<List<String>>([]);
+
   // Steps: daily totals, and the phone's raw counter when last read.
   Map<String, int> steps = {};
   int stepRaw = -1;
@@ -71,9 +90,27 @@ class AppState extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
+    var j = <String, dynamic>{};
     if (raw != null) {
       try {
-        final j = jsonDecode(raw) as Map<String, dynamic>;
+        j = jsonDecode(raw) as Map<String, dynamic>;
+      } catch (_) {
+        // Corrupt store: start clean rather than crash on launch.
+      }
+    }
+    applyJson(j);
+    // Badges already earned before badges existed are granted quietly.
+    if (!j.containsKey('unlockedBadges')) {
+      unlockedBadges = earnedBadgeIds(this);
+    }
+    loaded = true;
+    notifyListeners();
+  }
+
+  /// Replaces everything with [j]. An empty map resets to a fresh install.
+  void applyJson(Map<String, dynamic> j) {
+    {
+      try {
         onboarded = j['onboarded'] ?? false;
         name = j['name'] ?? '';
         kcalGoal = j['kcalGoal'] ?? 2200;
@@ -123,19 +160,57 @@ class AppState extends ChangeNotifier {
         habitDone = Set<String>.from(j['habitDone'] ?? []);
         mood = Map<String, int>.from(j['mood'] ?? {});
         water = Map<String, int>.from(j['water'] ?? {});
+        sex = j['sex'] ?? '';
+        age = j['age'] ?? 0;
+        heightCm = j['heightCm'] ?? 0;
+        activity = j['activity'] ?? 1;
+        goalType = j['goalType'] ?? 0;
+        targetWeight = (j['targetWeight'] as num?)?.toDouble();
+        weights = Map<String, dynamic>.from(j['weights'] ?? {})
+            .map((k, v) => MapEntry(k, (v as num).toDouble()));
+        scoreHistory = Map<String, int>.from(j['scoreHistory'] ?? {});
+        alarmsBeaten = j['alarmsBeaten'] ?? 0;
+        levelUps = j['levelUps'] ?? 0;
+        unlockedBadges = Set<String>.from(j['unlockedBadges'] ?? []);
+        // Drop exercise choices that no longer fit their slot.
+        variants.removeWhere((slot, id) =>
+            !(slotLadders[slot]?.contains(id) ?? false));
+        variants = {...defaultVariants, ...variants};
       } catch (_) {
-        // Corrupt store: start clean rather than crash on launch.
+        // A damaged field: keep what was read so far.
       }
     }
-    loaded = true;
-    notifyListeners();
   }
 
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _key,
-      jsonEncode({
+    await prefs.setString(_key, jsonEncode(toJson()));
+  }
+
+  /// Saves now, e.g. when the app goes to the background.
+  Future<void> flush() => _save();
+
+  /// Replaces everything with a backup's data.
+  void restore(Map<String, dynamic> data) {
+    applyJson(data);
+    // The step counter reading belongs to the phone the backup came from.
+    stepRaw = -1;
+    unlockedBadges = earnedBadgeIds(this);
+    _changed();
+  }
+
+  /// Deletes every record and returns Andy to a fresh install.
+  Future<void> eraseEverything() async {
+    applyJson({});
+    unlockedBadges = {};
+    newBadges.value = [];
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+    notifyListeners();
+    onChanged?.call(this); // clears scheduled reminders and alarms
+  }
+
+  Map<String, dynamic> toJson() => {
         'onboarded': onboarded,
         'name': name,
         'kcalGoal': kcalGoal,
@@ -178,18 +253,91 @@ class AppState extends ChangeNotifier {
         'habitDone': habitDone.toList(),
         'mood': mood,
         'water': water,
-      }),
-    );
-  }
+        'sex': sex,
+        'age': age,
+        'heightCm': heightCm,
+        'activity': activity,
+        'goalType': goalType,
+        'targetWeight': targetWeight,
+        'weights': weights,
+        'scoreHistory': scoreHistory,
+        'alarmsBeaten': alarmsBeaten,
+        'levelUps': levelUps,
+        'unlockedBadges': unlockedBadges.toList(),
+      };
 
   /// Rebuilds the UI without saving, after something outside the state loads.
   void refresh() => notifyListeners();
 
   void _changed() {
+    if (onboarded) {
+      scoreHistory[_today] = lifeScore;
+      if (scoreHistory.length > 400) {
+        final keys = scoreHistory.keys.toList()..sort();
+        for (final k in keys.take(scoreHistory.length - 400)) {
+          scoreHistory.remove(k);
+        }
+      }
+      final earned = earnedBadgeIds(this).difference(unlockedBadges);
+      if (earned.isNotEmpty) {
+        unlockedBadges.addAll(earned);
+        newBadges.value = [...newBadges.value, ...earned];
+      }
+    }
     notifyListeners();
     _save();
     onChanged?.call(this);
   }
+
+  // ---- body and weight ------------------------------------------------------
+
+  void setProfile({
+    String? sex,
+    int? age,
+    int? heightCm,
+    int? activity,
+    int? goalType,
+    double? targetWeight,
+    bool clearTarget = false,
+  }) {
+    this.sex = sex ?? this.sex;
+    this.age = age ?? this.age;
+    this.heightCm = heightCm ?? this.heightCm;
+    this.activity = activity ?? this.activity;
+    this.goalType = goalType ?? this.goalType;
+    this.targetWeight = clearTarget ? null : (targetWeight ?? this.targetWeight);
+    _changed();
+  }
+
+  void logWeight(double kg, {DateTime? on}) {
+    weights[dk(on ?? DateTime.now())] = kg;
+    // The newest entry is your current weight for calorie maths.
+    final latest = (weights.keys.toList()..sort()).last;
+    weightKg = weights[latest]!;
+    _changed();
+  }
+
+  void removeWeight(String day) {
+    weights.remove(day);
+    _changed();
+  }
+
+  /// Weight entries in date order.
+  List<(DateTime, double)> get weightSeries {
+    final keys = weights.keys.toList()..sort();
+    return [for (final k in keys) (DateTime.parse(k), weights[k]!)];
+  }
+
+  /// Change over the last [days] days, from the entry nearest that far back.
+  double? weightChange(int days) {
+    final series = weightSeries;
+    if (series.length < 2) return null;
+    final since = dayOf(DateTime.now()).subtract(Duration(days: days));
+    final start = series.firstWhere((e) => !e.$1.isBefore(since),
+        orElse: () => series.first);
+    return series.last.$2 - start.$2;
+  }
+
 
   void setAppearance({ThemeMode? mode, String? theme, bool? black}) {
     themeMode = mode ?? themeMode;
@@ -379,7 +527,13 @@ class AppState extends ChangeNotifier {
     return prescribe(e, setsFor(slot, base), lastSession(id));
   }
 
+  void _countLevelUp(String slot, String to) {
+    final ladder = slotLadders[slot]!;
+    if (ladder.indexOf(to) > ladder.indexOf(variants[slot] ?? '')) levelUps++;
+  }
+
   void setVariant(String slot, String exerciseId) {
+    _countLevelUp(slot, exerciseId);
     if (variants[slot] != exerciseId) extraSets.remove(slot);
     variants[slot] = exerciseId;
     _changed();
@@ -391,6 +545,7 @@ class AppState extends ChangeNotifier {
     for (final e in slotLadders.entries) {
       if (e.value.contains(exerciseId) &&
           e.value.contains(variants[e.key])) {
+        _countLevelUp(e.key, exerciseId);
         if (variants[e.key] != exerciseId) extraSets.remove(e.key);
         variants[e.key] = exerciseId;
       }
@@ -640,6 +795,7 @@ class AppState extends ChangeNotifier {
   /// The quiz was solved: a one-off alarm is finished, a daily one stays on
   /// and is rescheduled for tomorrow.
   void alarmBeaten(int id) {
+    alarmsBeaten++;
     for (final a in alarms) {
       if (a.id == id && !a.daily) a.enabled = false;
     }

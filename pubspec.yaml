@@ -48,6 +48,8 @@ dependencies:
   alarm: ^5.15.0
   pedometer: ^4.2.0
   permission_handler: ^13.0.2
+  share_plus: ^13.3.1
+  file_picker: ^13.6.1
 
 dev_dependencies:
   flutter_test:
