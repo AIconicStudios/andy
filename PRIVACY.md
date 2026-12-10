@@ -17,6 +17,9 @@ settings. It is stored only on your device.
 Nothing. Andy has no account, no server and no analytics or advertising
 code. It does not sell, share or upload your data.
 
+On Android, Andy does not even request internet access, so it has no way
+to send anything.
+
 - **Camera:** photos for the memory lens and plate scan are analysed on the
   phone (Google ML Kit and a TensorFlow Lite model that run offline). A small
   copy is kept on the phone so you can see what you saved.

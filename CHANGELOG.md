@@ -9,6 +9,8 @@
 - Mood history for the last 14 days.
 - Back up to a file, restore, and delete all data from Settings.
 - Android cloud backup enabled.
+- No internet, microphone, phone-state or storage permissions: Andy only
+  asks for what it uses.
 - Step counting now asks for permission after setup, not during it.
 - Fixes: weight sheet crash when deleting an entry, calorie values on
   unknown plate items moving between rows, empty weight chart.
