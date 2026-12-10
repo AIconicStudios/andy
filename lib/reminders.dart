@@ -18,6 +18,7 @@ const reminderCategories = {
   'word': ('Word of the day', '9:30, every day'),
   'puzzle': ('Daily puzzle', '11:00, if you have not played'),
   'workout': ('Workout days', 'At your training time, if not done yet'),
+  'review': ('Week in review', 'Sunday at 19:00'),
   'food': ('Meal logging', 'Lunch and dinner, if you have not logged'),
   'move': ('Movement', 'Early evening, if you have not moved'),
   'people': ('People', 'The day someone is overdue a message'),
@@ -168,6 +169,17 @@ List<PlannedReminder> planReminders(AppState s, DateTime now,
           'Workout day: ${routine.name}',
           '${routine.blocks.length} exercises, about 30 minutes. Your future self is watching.');
       routine = nextRoutine(routine.id);
+    }
+  }
+
+  // Sunday evening: the week in review.
+  if (on('review')) {
+    for (var i = 0; i < _days; i++) {
+      final day = today.add(Duration(days: i));
+      if (day.weekday == DateTime.sunday) {
+        add(300, day, 19, 0, 'Your week in review',
+            'See what went well this week, and the one thing to focus on next.');
+      }
     }
   }
 

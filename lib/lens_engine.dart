@@ -127,6 +127,20 @@ class LensEngine {
     final f = photo(name);
     if (f != null) await f.delete();
   }
+
+  /// Deletes every saved photo (memories and plates).
+  Future<void> forgetAllPhotos() async {
+    if (kIsWeb) return;
+    try {
+      await init();
+      final dir = Directory(_dir!);
+      if (await dir.exists()) {
+        await for (final f in dir.list()) {
+          await f.delete(recursive: true);
+        }
+      }
+    } catch (_) {}
+  }
 }
 
 final lens = LensEngine();

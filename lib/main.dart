@@ -10,6 +10,7 @@ import 'screens/me.dart';
 import 'screens/move.dart';
 import 'screens/onboarding.dart';
 import 'screens/people.dart';
+import 'screens/progress.dart';
 import 'screens/today.dart';
 import 'state.dart';
 import 'theme.dart';
@@ -37,6 +38,7 @@ Future<void> main() async {
 }
 
 final _navigator = GlobalKey<NavigatorState>();
+final _messenger = GlobalKey<ScaffoldMessengerState>();
 final _ringing = <int>{};
 
 /// Puts the quiz in front of whatever screen is open when an alarm goes off.
@@ -50,12 +52,40 @@ void _showRinging(int id) {
       .whenComplete(() => _ringing.remove(id));
 }
 
-class AndyApp extends StatelessWidget {
+class AndyApp extends StatefulWidget {
   const AndyApp({super.key, required this.state});
   final AppState state;
 
   @override
+  State<AndyApp> createState() => _AndyAppState();
+}
+
+class _AndyAppState extends State<AndyApp> {
+  // Save when the app is put away, so nothing (like the latest step count)
+  // is lost if the phone closes it.
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onPause: () => widget.state.flush(),
+      onResume: () {
+        widget.state.refresh();
+        reminders.sync(widget.state);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     return AndyScope(
       state: state,
       child: Builder(
@@ -66,6 +96,12 @@ class AndyApp extends StatelessWidget {
           return MaterialApp(
             title: 'Andy',
             navigatorKey: _navigator,
+            scaffoldMessengerKey: _messenger,
+            builder: (context, child) => BadgeCelebrations(
+              state: state,
+              messenger: _messenger,
+              child: child!,
+            ),
             debugShowCheckedModeBanner: false,
             theme: andyTheme(Brightness.light),
             darkTheme: andyTheme(Brightness.dark, black: s.blackDark),

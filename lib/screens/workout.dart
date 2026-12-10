@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../exercises.dart';
@@ -609,6 +610,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final last = _s.lastSession(e.id);
     final previous = done < last.length ? last[done].amount : null;
     final target = _targetFor(done);
+    HapticFeedback.mediumImpact();
     _s.logSet(e.id, _amount, _effort);
     setState(() {
       _verdict =

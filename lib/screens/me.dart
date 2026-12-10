@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../badges.dart';
+import '../version.dart';
 import '../reminders.dart';
+import 'progress.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -62,7 +65,31 @@ class MeScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const WeekReviewScreen())),
+                icon: const Icon(Icons.insights_rounded),
+                label: const Text('Your week'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const BadgesScreen())),
+                icon: const Icon(Icons.military_tech_rounded),
+                label: Text('Badges ${s.unlockedBadges.length}/${milestones.length}'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
 
         // Mood
         Panel(
@@ -114,6 +141,7 @@ class MeScreen extends StatelessWidget {
                     style: t.textTheme.bodyMedium?.copyWith(
                         color: cs.onSurfaceVariant, height: 1.35)),
               ],
+              const MoodStrip(),
             ],
           ),
         ),
@@ -154,12 +182,19 @@ class MeScreen extends StatelessWidget {
               IconButton.filled(
                 tooltip: 'Add a glass',
                 style: IconButton.styleFrom(backgroundColor: AndyColors.self),
-                onPressed: () => s.addWater(1),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  s.addWater(1);
+                },
                 icon: const Icon(Icons.add_rounded),
               ),
             ],
           ),
         ),
+
+        // Weight
+        const SizedBox(height: 10),
+        const WeightPanel(),
 
         // Non-negotiables
         SectionTitle(
@@ -191,7 +226,10 @@ class MeScreen extends StatelessWidget {
                     onDismissed: (_) => s.removeHabit(h.id),
                     child: CheckboxListTile(
                       value: s.habitDoneToday(h.id),
-                      onChanged: (_) => s.toggleHabit(h.id),
+                      onChanged: (_) {
+                        HapticFeedback.selectionClick();
+                        s.toggleHabit(h.id);
+                      },
                       activeColor: AndyColors.self,
                       checkboxShape: const CircleBorder(),
                       secondary:
@@ -442,6 +480,22 @@ class _SettingsSheetState extends State<_SettingsSheet> {
           ],
         ),
         const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () async {
+              final goal = await showAndySheet<int>(context, const BodySheet());
+              if (goal != null) {
+                setState(() {
+                  _kcal.text = '$goal';
+                  _weight.text = s.weightKg.round().toString();
+                });
+              }
+            },
+            icon: const Icon(Icons.calculate_rounded, size: 18),
+            label: const Text('Work out my calorie goal'),
+          ),
+        ),
         TextField(
           controller: _minutes,
           keyboardType: TextInputType.number,
@@ -466,6 +520,16 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             Navigator.pop(context);
           },
           child: const Text('Save'),
+        ),
+        const SizedBox(height: 24),
+        const DataSection(),
+        const SizedBox(height: 16),
+        Text(
+          'Andy $appVersion · Made to keep you handy. Calorie and exercise '
+          'figures are estimates, not medical advice.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],
     );

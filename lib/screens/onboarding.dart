@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../reminders.dart';
 import '../state.dart';
 import '../widgets.dart';
+import 'progress.dart';
 
 class Onboarding extends StatefulWidget {
   const Onboarding({super.key});
@@ -76,7 +77,19 @@ class _OnboardingState extends State<Onboarding> {
                     decoration: const InputDecoration(
                       labelText: 'Daily calorie goal',
                       suffixText: 'kcal',
-                      helperText: 'Not sure? 2200 is a fine start. Change it any time.',
+                      helperText: 'A starting point. Change it any time.',
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        final goal =
+                            await showAndySheet<int>(context, const BodySheet());
+                        if (goal != null) setState(() => _goal.text = '$goal');
+                      },
+                      icon: const Icon(Icons.calculate_rounded, size: 18),
+                      label: const Text('Not sure? Work it out for me'),
                     ),
                   ),
                   const SizedBox(height: 28),

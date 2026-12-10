@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dictionary.dart';
@@ -39,6 +40,9 @@ class HangmanScreen extends StatelessWidget {
     void tap(String letter) {
       final next = g.guess(letter);
       if (identical(next, g)) return;
+      next.word.contains(letter)
+          ? HapticFeedback.selectionClick()
+          : HapticFeedback.heavyImpact();
       s.recordPuzzle(next.guesses, won: next.won, lost: next.lost);
     }
 

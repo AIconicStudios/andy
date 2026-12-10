@@ -9,6 +9,7 @@ import '../dictionary.dart' show dictionary;
 import '../hangman.dart';
 import 'dictionary.dart';
 import 'hangman.dart';
+import 'progress.dart';
 import 'lens.dart';
 
 class TodayScreen extends StatefulWidget {
@@ -114,6 +115,40 @@ class _TodayScreenState extends State<TodayScreen> {
           ),
         ),
 
+        if (DateTime.now().weekday == DateTime.sunday ||
+            DateTime.now().weekday == DateTime.monday) ...[
+          const SizedBox(height: 14),
+          Panel(
+            color: AndyColors.people.withValues(alpha: 0.12),
+            padding: EdgeInsets.zero,
+            child: InkWell(
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const WeekReviewScreen())),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const Icon(Icons.insights_rounded, color: AndyColors.people),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Your week in review',
+                              style: t.textTheme.titleMedium),
+                          Text('What went well, and one thing to focus on next.',
+                              style: t.textTheme.bodySmall
+                                  ?.copyWith(color: cs.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
         const WordOfTheDayCard(),
 
         const _PuzzleCard(),
