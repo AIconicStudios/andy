@@ -463,6 +463,9 @@ class _PlateSheetState extends State<PlateSheet> {
     final p = _parts[i];
     final f = p.food;
     return Padding(
+      // Keyed by part, so a typed calorie value stays with its row when
+      // another row is removed.
+      key: ObjectKey(p),
       padding: const EdgeInsets.only(bottom: 8),
       child: Panel(
         padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),

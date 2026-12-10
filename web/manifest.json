@@ -1,11 +1,11 @@
 {
-    "name": "andy",
-    "short_name": "andy",
+    "name": "Andy",
+    "short_name": "Andy",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAF6F1",
+    "theme_color": "#E4572E",
+    "description": "Keep it handy with Andy: food, movement, people and you.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

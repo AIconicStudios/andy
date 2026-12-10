@@ -34,6 +34,9 @@ class WeightPanel extends StatelessWidget {
     final t = Theme.of(context);
     final cs = t.colorScheme;
     final series = s.weightSeries;
+    final recent = series
+        .where((e) => DateTime.now().difference(e.$1).inDays <= 90)
+        .toList();
     final change = s.weightChange(30);
     final target = s.targetWeight;
     return Panel(
@@ -72,7 +75,7 @@ class WeightPanel extends StatelessWidget {
               ),
             ],
           ),
-          if (series.length >= 2) ...[
+          if (recent.length >= 2) ...[
             const SizedBox(height: 14),
             Text('Weight, last 90 days',
                 style: t.textTheme.labelMedium
@@ -80,12 +83,7 @@ class WeightPanel extends StatelessWidget {
             const SizedBox(height: 6),
             SizedBox(
               height: 150,
-              child: WeightChart(
-                points: series
-                    .where((e) => DateTime.now().difference(e.$1).inDays <= 90)
-                    .toList(),
-                target: target,
-              ),
+              child: WeightChart(points: recent, target: target),
             ),
           ],
         ],
@@ -312,10 +310,14 @@ class LogWeightSheet extends StatefulWidget {
 
 class _LogWeightSheetState extends State<LogWeightSheet> {
   late final TextEditingController _kgField, _target;
+  bool _init = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Runs again whenever the app state changes; set the fields up once.
+    if (_init) return;
+    _init = true;
     final s = AndyScope.of(context);
     _kgField = TextEditingController(text: _kg(s.weightKg));
     _target = TextEditingController(
@@ -688,8 +690,8 @@ class WeekReviewScreen extends StatelessWidget {
           tile('💪', '${r.workouts} ${r.workouts == 1 ? 'workout' : 'workouts'}',
               '${r.workoutMinutes} of ${s.weeklyMinutesGoal} active minutes'),
           const SizedBox(height: 10),
-          tile('👣', '${r.steps} steps',
-              '${r.stepGoalDays} days at goal${r.bestStepDay == null ? '' : ' · best ${r.bestSteps} on ${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][r.bestStepDay!.weekday - 1]}'}'),
+          tile('👣', '${thousands(r.steps)} steps',
+              '${r.stepGoalDays} days at goal${r.bestStepDay == null ? '' : ' · best ${thousands(r.bestSteps)} on ${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][r.bestStepDay!.weekday - 1]}'}'),
           const SizedBox(height: 10),
           tile('🫂', '${r.peopleReached} of ${s.people.length} people',
               'reached this week'),

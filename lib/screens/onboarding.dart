@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../reminders.dart';
+import '../steps.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'progress.dart';
@@ -34,6 +35,7 @@ class _OnboardingState extends State<Onboarding> {
       _name.text.trim().isEmpty ? 'friend' : _name.text,
       goal.clamp(1000, 6000),
     );
+    stepService.start(s);
   }
 
   @override

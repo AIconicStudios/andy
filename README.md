@@ -1,18 +1,25 @@
 # Andy
 
-*Keep it handy with Andy.* A Flutter life assistant for Android and iPhone.
+*Keep it handy with Andy.* A personal life assistant for Android and iPhone,
+built with Flutter. Version 2.0.0.
 
-Andy watches four things and rolls them into one daily score out of 100:
+<p>
+<img src="store/icon-512.png" width="96" alt="Andy app icon">
+</p>
+
+Andy keeps an eye on four things and rolls them into one daily score out of
+100: what you eat, how you move, the people you love, and you. Everything
+stays on the phone: no account, no server, no tracking. See
+[PRIVACY.md](PRIVACY.md), [STORE_LISTING.md](STORE_LISTING.md),
+[RELEASE.md](RELEASE.md) and [CHANGELOG.md](CHANGELOG.md).
 
 | Tab | What it does |
 | --- | --- |
-| **Today** | A daily reminder of your worth, the four-ring life score, and Andy's nudges for whatever is slipping |
-| **Food** | Log meals in seconds (quick picks or your own), calories left against your goal, 7-day chart |
-| **Move** | Log workouts, weekly minutes against your goal, streak, estimated calories burned |
+| **Today** | A daily reminder of your worth, the four-ring life score, word of the day, the daily puzzle, tools (memory lens, brain alarm, dictionary) and Andy's nudges for whatever is slipping |
+| **Food** | Scan a plate or log meals in seconds, calories left against your goal, 7-day chart |
+| **Move** | Today's guided workout, steps, weekly minutes, streak and history |
 | **People** | The people who matter and how often you want to speak; Andy flags anyone you are drifting from |
-| **Me** | Mood check-in, water, daily non-negotiables, and the proof jar: your own evidence of your worth, read back to you on low days |
-
-Everything is stored on the device. No account, no server.
+| **Me** | Mood with 14-day history, water, weight trend, non-negotiables, the proof jar, your week in review and badges |
 
 ## Reminders
 
@@ -162,6 +169,18 @@ the app closed and the screen locked, keeps going if the app is swiped away,
 and holds its volume against the volume keys. Alarms can ring once or every
 day. Questions are generated on the phone (`lib/quiz.dart`), so there is no
 question bank to run out of and nothing to download.
+
+## Progress
+
+- **Weight:** log it on the Me tab; a 90-day trend line with your goal.
+  Tap or drag the chart to read a day.
+- **Calorie goal:** Settings, "Work out my calorie goal" (also offered during
+  setup) uses the Mifflin-St Jeor formula with your activity level and aim.
+- **Your week:** a review of the last seven days, strongest area and one
+  thing to focus on, with a notification on Sunday evening.
+- **Badges:** 20 milestones worked out from what you already log.
+- **Your data:** back up to a file, restore it, or delete everything, from
+  Settings. Android's own cloud backup is on too.
 
 ## Run
 

@@ -68,7 +68,7 @@ class StepsCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Stat(_thousands(today), 'steps of ${_thousands(s.stepGoal)}'),
+                        Stat(thousands(today), 'steps of ${thousands(s.stepGoal)}'),
                         const SizedBox(height: 6),
                         Stat('$km km', '${s.stepKcal(today)} kcal walking'),
                       ],
@@ -103,15 +103,6 @@ class StepsCard extends StatelessWidget {
   }
 }
 
-String _thousands(int n) {
-  final s = '$n';
-  final b = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
-    b.write(s[i]);
-  }
-  return b.toString();
-}
 
 /// The workout due today, or the next one.
 class TodayWorkoutCard extends StatelessWidget {
@@ -341,11 +332,11 @@ class _PlanSheetState extends State<PlanSheet> {
           min: 3000,
           max: 15000,
           divisions: 24,
-          label: _thousands(s.stepGoal),
+          label: thousands(s.stepGoal),
           onChanged: (v) => s.setTrainingPlan(goal: v.round()),
         ),
         Center(
-          child: Text('${_thousands(s.stepGoal)} steps',
+          child: Text('${thousands(s.stepGoal)} steps',
               style: t.textTheme.titleMedium),
         ),
         const SizedBox(height: 18),

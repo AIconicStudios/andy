@@ -20,6 +20,7 @@
         android:label="Andy"
         android:appCategory="productivity"
         android:isGame="false"
+        android:allowBackup="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

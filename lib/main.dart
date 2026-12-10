@@ -30,7 +30,8 @@ Future<void> main() async {
     dictionary.load(),
   ]);
   state.refresh(); // the dictionary is in: show the word of the day
-  stepService.start(state); // asks for permission on first run
+  // Step counting asks for permission, so wait until setup is done.
+  if (state.onboarded) stepService.start(state);
   // Refresh the week of reminders and the alarms on every launch.
   reminders.sync(state);
   await alarmService.sync(state);
